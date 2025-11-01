@@ -1,0 +1,76 @@
+const express = require('express');
+const jwt = require('jwt-simple');
+const bodyParser = require('body-parser');
+const app = express();
+
+// Middleware to parse incoming request bodies
+app.use(bodyParser.json());
+
+// Mock Database (You would typically use a real database like MongoDB or MySQL)
+const users = [
+  { id: 1, username: 'admin', password: 'adminpass', role: 'Admin' },
+  { id: 2, username: 'moderator', password: 'modpass', role: 'Moderator' },
+  { id: 3, username: 'user', password: 'userpass', role: 'User' }
+];
+
+// Middleware to check user roles
+const checkRole = (roles) => {
+  return (req, res, next) => {
+    const token = req.headers['authorization'];
+    if (!token) {
+      return res.status(403).json({ message: 'No token provided' });
+    }
+
+    try {
+      const decoded = jwt.decode(token, 'your-secret-key'); // Decoding JWT token
+      const user = users.find(u => u.id === decoded.id);
+
+      if (!user || !roles.includes(user.role)) {
+        return res.status(403).json({ message: 'Forbidden' });
+      }
+
+      req.user = user;
+      next();
+    } catch (err) {
+      return res.status(401).json({ message: 'Invalid token' });
+    }
+  };
+};
+
+// Route for user login and token generation
+app.post('/login', (req, res) => {
+  const { username, password } = req.body;
+
+  // Find user in the mock database
+  const user = users.find(u => u.username === username && u.password === password);
+
+  if (!user) {
+    return res.status(401).json({ message: 'Invalid credentials' });
+  }
+
+  // Generate JWT token with user role
+  const payload = { id: user.id, role: user.role };
+  const token = jwt.encode(payload, 'your-secret-key');
+
+  res.json({ token });
+});
+
+// Admin route (only accessible by Admin)
+app.get('/admin', checkRole(['Admin']), (req, res) => {
+  res.send('Welcome Admin');
+});
+
+// Moderator route (accessible by Admin and Moderator)
+app.get('/moderator', checkRole(['Admin', 'Moderator']), (req, res) => {
+  res.send('Welcome Moderator');
+});
+
+// User route (accessible by Admin, Moderator, and User)
+app.get('/user', checkRole(['Admin', 'Moderator', 'User']), (req, res) => {
+  res.send('Welcome User');
+});
+
+// Start the server
+app.listen(3000, () => {
+  console.log('Server started on port 3000');
+});
